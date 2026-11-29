@@ -6,12 +6,15 @@ from .util import read, write_sys
 HID_BUS = "/sys/bus/hid"
 DRIVER = "playstation"
 
+DUALSENSE_MODELS = {"054C:0CE6", "054C:0DF2"}
+
+
 def list_ds_hid():
     try:
         names = os.listdir(HID_DIR)
     except OSError:
         return []
-    return sorted(n for n in names if ":054C:" in n.upper() and n.startswith("0005:"))
+    return sorted(n for n in names if n.startswith("0005:") and n[5:].partition(".")[0].upper() in DUALSENSE_MODELS)
 
 
 def hid_uniq(n):

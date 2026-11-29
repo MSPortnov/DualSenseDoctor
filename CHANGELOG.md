@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.12
+- Keep the last connection result in Quick Access and update it on session events. Opening the menu again uses the cached result.
+
+## 0.10.11
+- Show a message when Steam applies a game preset but the plugin cannot save the selection.
+
+## 0.10.10
+- Identify Bluetooth DualSense and DualSense Edge by product ID. When BlueZ has no model ID, use the DualSense name or a matching Bluetooth HID address.
+- Show the time of the last successful update when the panel loses contact with the service. Resume the live view when the service replies.
+
 ## 0.10.9
 - Match Steam pickup to the controller being restored. Use the USB vendor and product IDs and the Bluetooth address when Steam records it. An opening without an address only confirms pickup when there is a single local HID device of that model.
 - Prefer an exact Bluetooth address when choosing a HID device and avoid choosing between multiple devices with missing addresses.
@@ -85,7 +95,6 @@
 ## 0.8.9
 - The focus pulse is once a second (25 pulses, 25 seconds).
 - Back: the window's own `history.back()` is no longer used; leaving the page is one `Navigation.NavigateBack()`.
-- The empty Steam Store page seen right after installing the plugin is not caused by the plugin: the scripts restart Decky Loader and Steam reloads its interface. `deploy.sh` / `update.sh` and the README now say so.
 
 ## 0.8.7
 - Game grid: the focus ring and glow pulse for about 25 seconds after the focus lands on a tile (like Steam), then stay steady. Tunable with `PULSE_PERIOD_S` and `PULSE_COUNT`.

@@ -60,13 +60,14 @@ export function ensureRecord(d: Data, appid: number, name: string): GameRecord {
   return d.games[key];
 }
 
-export async function update(mutator: (d: Data) => void): Promise<void> {
+export async function update(mutator: (d: Data) => void): Promise<boolean> {
   mutator(data);
   listeners.forEach((fn) => fn());
   try {
-    await saveData(data);
+    return await saveData(data);
   } catch (e) {
     console.error("[DSD] save failed", e);
+    return false;
   }
 }
 

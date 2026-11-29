@@ -16,6 +16,7 @@ from .config import (
     BTMON_ARM_MAX_S,
     DATA_DIR,
     DEFAULTS,
+    decky,
     EARLY_CONNECT_ATTEMPTS,
     EARLY_CONNECT_DELAY,
     FIX_KEYS,
@@ -417,8 +418,14 @@ class Engine(Actions):
         nm = re.search(r"^\s*Name: (.*)$", out, re.M)
         mod = re.search(r"Modalias: (\S+)", out)
         name = (nm.group(1).strip() if nm else name) or mac
-        is_ds = bool((mod and "v054C" in mod.group(1).upper()) or
-                     re.search(r"DualSense|DualShock|Wireless Controller", name, re.I))
+        if mod:
+            ids = re.fullmatch(r"usb:v([0-9a-f]{4})p([0-9a-f]{4})d[0-9a-f]{4}", mod[1], re.I)
+            is_ds = bool(ids and ":".join(ids.groups()).upper() in hid_mod.DUALSENSE_MODELS)
+        else:
+            is_ds = bool(re.search(r"\bDualSense\b", name, re.I))
+            if not is_ds:
+                is_ds = any((hid_mod.hid_uniq(n) or "").upper() == mac.upper()
+                            for n in hid_mod.list_ds_hid())
         c = {"name": name, "is_ds": is_ds, "connected": "Connected: yes" in out,
              "wake_allowed": "WakeAllowed: yes" in out}
         self.ctrl[mac] = c
@@ -451,7 +458,7 @@ class Engine(Actions):
         if not mac:
             return
         c = self.ctrl.get(mac)
-        if c is None:
+        if c is None or (prop == "Connected" and val and not c["is_ds"]):
             c = await self.probe(mac)
         if not c["is_ds"]:
             return
@@ -507,6 +514,7 @@ class Engine(Actions):
         self.ev(s, "CONNECTED after_resume=%s since_resume=%s unknown_handle=%d profile=%s" % (
             after, s["since_resume_s"], s["unknown_handle"], s["profile"]))
         self.store.save_sessions()
+        self.publish_state()
         return self.spawn(self._supervise(s))
 
     async def _supervise(self, s):
@@ -578,6 +586,7 @@ class Engine(Actions):
             s["note"] = note
         self.ev(s, "HID result=%s %s" % (s["hid_status"], note))
         self.store.save_sessions()
+        self.publish_state()
         if s.get("steam_status") != "checking":
             self.spawn(self._post_final(s))
         if (healthy and self.cfg["l2cap_answer"]
@@ -609,6 +618,7 @@ class Engine(Actions):
             s["result"] = "ABORTED"
             s["hid_status"] = "interrupted"
             self.hot.pop(s["id"], None)
+            self.publish_state()
         self.store.save_sessions()
 
     # ------------------------------------------------------------ actions
@@ -660,6 +670,7 @@ class Engine(Actions):
         self.cfg[key] = bool(value)
         if key == "action_journal":
             self.store.set_journal_enabled(self.cfg[key])
+            self.publish_state()
             self.store.save_settings()
             self.elog("SETTING", "%s=%s" % (key, self.cfg[key]))
             return self.public_settings()
@@ -703,6 +714,16 @@ class Engine(Actions):
         if not self.report_in_progress():
             self.start_report()
         return await asyncio.shield(self.report_task)
+
+    def publish_state(self):
+        if decky is not None and not self.stopping:
+            self.spawn(self._emit_state())
+
+    async def _emit_state(self):
+        try:
+            await decky.emit("dsd_state", await self.get_state())
+        except Exception as e:
+            log.error("state event: %s", e)
 
     async def get_state(self):
         latest = stats.session_summary(self.sessions[-1]) if self.sessions else None

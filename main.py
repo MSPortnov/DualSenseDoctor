@@ -39,6 +39,7 @@ async def _start_engine():
         eng = Engine()
         ENGINE = eng
         await eng.start()
+        eng.publish_state()
         log.info("DualSense Doctor started")
     except Exception:
         START_ERROR = traceback.format_exc()

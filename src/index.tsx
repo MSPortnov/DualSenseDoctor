@@ -1,6 +1,6 @@
 import { ButtonItem, DropdownItem, Field, Navigation, PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses } from "@decky/ui";
 import { addEventListener, callable, definePlugin, removeEventListener, routerHook, toaster } from "@decky/api";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 import LabPage from "./LabPage";
 import { num, setPref, syncLang, t, useLang } from "./i18n";
@@ -126,6 +126,29 @@ const getState = callable<[], State>("get_state");
 const setSetting = callable<[string, any], Record<string, any>>("set_setting");
 const buildReport = callable<[], any>("build_report");
 
+// Keep the last session even while the Quick Access menu is closed.
+let cachedState: State | null = null;
+let initialRead: Promise<void> | undefined;
+const stateListeners = new Set<(state: State) => void>();
+
+function receiveState(state: State) {
+  cachedState = state;
+  for (const listener of stateListeners) listener(state);
+}
+
+function loadInitialState() {
+  if (!cachedState && !initialRead) {
+    initialRead = getState()
+      .then((state) => {
+        if (!cachedState) receiveState(state);
+      })
+      .catch((error) => {
+        if (!cachedState) receiveState({ error: String(error) } as State);
+      })
+      .finally(() => { initialRead = undefined; });
+  }
+}
+
 // A focusable row: otherwise Steam's gamepad cursor skips it and the page does not scroll to it
 const FOCUS: any = { focusable: true };
 
@@ -190,13 +213,9 @@ function LogRow({ x }: { x: LogEntry }) {
 }
 
 function DoctorSection() {
-  const [st, setSt] = useState<State | null>(null);
+  const [st, setSt] = useState<State | null>(cachedState);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [fails, setFails] = useState(0);
-  const refreshing = useRef(false);
-  const mounted = useRef(false);
   // Folded by default. Folds again when the plugin is closed (the panel is unmounted or hidden) and when
   // the user goes to the game settings.
   const [expanded, setExpanded] = useState(false);
@@ -213,73 +232,21 @@ function DoctorSection() {
     };
   }, []);
 
-  const refresh = async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const r = await Promise.race([
-        getState(),
-        new Promise<State>((_, rej) => {
-          timeout = setTimeout(() => rej(new Error(t("bt.timeout"))), 5000);
-        }),
-      ]);
-      if (!mounted.current) return;
-      if (r && r.error) {
-        setErr(String(r.error));
-        setFails((n) => n + 1);
-      } else {
-        setErr("");
-        setFails(0);
-        setSt(r);
-      }
-    } catch (e) {
-      if (!mounted.current) return;
-      setErr(String(e));
-      setFails((n) => n + 1);
-    } finally {
-      if (timeout) clearTimeout(timeout);
-      refreshing.current = false;
-    }
-  };
   useEffect(() => {
-    mounted.current = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
-      if (!mounted.current || document.visibilityState === "hidden") return;
-      await refresh();
-      if (mounted.current && document.visibilityState === "visible") {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(poll, 2000);
-      }
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        if (timer) clearTimeout(timer);
-        timer = undefined;
-      } else {
-        if (timer) clearTimeout(timer);
-        timer = undefined;
-        void poll();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    void poll();
-    return () => {
-      mounted.current = false;
-      document.removeEventListener("visibilitychange", onVisibility);
-      if (timer) clearTimeout(timer);
-    };
+    stateListeners.add(setSt);
+    if (cachedState?.error) cachedState = null;
+    setSt(cachedState);
+    loadInitialState();
+    return () => { stateListeners.delete(setSt); };
   }, []);
 
   const set = async (k: string, v: any) => {
     try {
       const s = await setSetting(k, v);
-      setSt((prev) => (prev ? { ...prev, settings: s } : prev));
+      if (cachedState) receiveState({ ...cachedState, settings: s });
     } catch (e) {
-      setErr(String(e));
+      setMsg(t("bt.error", { e: String(e) }));
     }
-    refresh();
   };
   const act = async (fn: () => Promise<string>) => {
     setBusy(true);
@@ -289,18 +256,17 @@ function DoctorSection() {
       setMsg(t("bt.error", { e: String(e) }));
     }
     setBusy(false);
-    refresh();
   };
   const toggle = () => setExpanded(!expanded);
 
-  if (!st) {
+  if (!st || st.error) {
     return (
       <PanelSection title={t("doctor.bt")}>
         <PanelSectionRow>
           <Field
             {...FOCUS}
-            label={fails < 3 ? t("bt.starting") : t("bt.noreply")}
-            description={err ? err.slice(-600) : undefined}
+            label={st?.error ? t("bt.noreply") : t("bt.starting")}
+            description={st?.error?.slice(-600)}
           />
         </PanelSectionRow>
       </PanelSection>
@@ -472,6 +438,7 @@ export default definePlugin(() => {
     toaster.toast({ title: "DualSense Doctor", body: text, duration: 12000 });
   };
   addEventListener("dsd_tuned", onTuned);
+  addEventListener("dsd_state", receiveState);
 
   return {
     name: "DualSense Doctor",
@@ -481,6 +448,8 @@ export default definePlugin(() => {
     onDismount() {
       stopTracker();
       removeEventListener("dsd_tuned", onTuned);
+      removeEventListener("dsd_state", receiveState);
+      cachedState = null;
       nav.suppressReopen();
       routerHook.removeRoute(ROUTE);
     },

@@ -110,4 +110,3 @@ ssh -t $SSHO "$TARGET" "sudo bash '$REMOTE_STAGE/install-plugin.sh' '$REMOTE_STA
 clean_reports
 echo "$HOST" > "$HOME/.dsd_host"
 say ">> Готово. Quick Access Menu (кнопка ...) -> DualSense Doctor." ">> Done. Quick Access Menu (... button) -> DualSense Doctor."
-say ">> Если сразу после обновления магазин Steam откроется пустым, откройте его ещё раз: это Steam перезагружает интерфейс после перезапуска Decky, к плагину не относится." ">> If the Steam Store opens blank right after an update, open it once more: Steam reloads its interface after Decky restarts, it is not related to the plugin."

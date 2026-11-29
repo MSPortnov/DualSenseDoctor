@@ -70,6 +70,32 @@ class Base(unittest.IsolatedAsyncioTestCase):
             p.stop()
 
 
+class ControllerProbe(Base):
+    async def test_recognition(self):
+        cases = [
+            ("Gamepad", "usb:v054Cp0CE6d0100", True),
+            ("Gamepad", "usb:v054cp0df2d0100", True),
+            ("Xbox Wireless Controller", "usb:v045Ep0B13d0001", False),
+            ("DualSense", "usb:v054Cp9999d0100", False),
+            ("DualSense Wireless Controller", None, True),
+            ("Wireless Controller", None, False),
+            ("Xbox Wireless Controller", None, False),
+        ]
+        for name, alias, expected in cases:
+            with self.subTest(name=name, alias=alias):
+                info = f"Name: {name}\n" + (f"Modalias: {alias}" if alias else "")
+                with mock.patch.object(eng_mod, "run", return_value=(0, info)), \
+                     mock.patch.object(hid_mod, "list_ds_hid", return_value=[]):
+                    self.assertEqual((await self.e.probe(MAC))["is_ds"], expected)
+
+    async def test_generic_name_requires_matching_hid_address(self):
+        with mock.patch.object(eng_mod, "run", return_value=(0, "Name: Wireless Controller")), \
+             mock.patch.object(hid_mod, "list_ds_hid", return_value=[HID]), \
+             mock.patch.object(hid_mod, "hid_uniq", return_value=MAC.lower()):
+            self.assertTrue((await self.e.probe(MAC))["is_ds"])
+            self.assertFalse((await self.e.probe("00:11:22:33:44:55"))["is_ds"])
+
+
 class Hold(Base):
     async def test_normal_timeline(self):
         s = make_session(bind_at=0.5)

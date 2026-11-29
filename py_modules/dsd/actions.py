@@ -191,6 +191,7 @@ class Actions:
                 await self.maybe_tune(s)
             except Exception as e:
                 log.error("tune: %s", e)
+            self.publish_state()
 
     async def do_rebind(self, s, hid):
         async with self.action_lock:
@@ -244,6 +245,7 @@ class Actions:
                 # only a response built from the real request counts as a fix: a guessed one cannot be checked
                 if n == 0 and src == "trace" and "l2cap_answer" not in s["fixes_applied"]:
                     s["fixes_applied"].append("l2cap_answer")
+                    self.publish_state()
                 n += 1
                 if L2CAP_MAX_SENDS and n >= L2CAP_MAX_SENDS:
                     break

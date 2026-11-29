@@ -120,10 +120,10 @@ export default function GameView({ game }: { game: steam.GameInfo }) {
       setText(v.options);
       setWritten(v.options);
       setSelectedId(v.id);
-      await store.update((d) => {
+      const saved = await store.update((d) => {
         store.ensureRecord(d, game.appid, game.name).selected = v.id;
       });
-      setNotice(t("applied", { name: t(v.labelKey) }));
+      setNotice(t(saved ? "applied" : "preset.saveFailed", { name: t(v.labelKey) }));
     } catch (e) {
       let restored = true;
       for (const undo of rollback.reverse()) {

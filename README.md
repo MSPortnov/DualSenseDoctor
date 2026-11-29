@@ -58,8 +58,6 @@ Helper scripts build and install the plugin on a SteamOS machine:
 
 Both scripts install Node.js (into `~/.local/node`) and pnpm (into `~/.local/pnpm`) if they are missing.
 
-The scripts restart Decky Loader, and Steam reloads its interface when that happens. If the Steam Store opens blank right after an update, open it once more; this is not related to the plugin (it also happens after `sudo systemctl restart plugin_loader`).
-
 ## Why the plugin runs as root
 
 `plugin.json` declares the `root` flag. Doctor needs it for things a normal user cannot do:
