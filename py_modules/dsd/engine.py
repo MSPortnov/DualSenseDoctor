@@ -408,7 +408,12 @@ class Engine(Actions):
             if not c.get("is_ds"):
                 continue
             rc, out = await run(["bluetoothctl", "info", mac], 5)
-            conn = "Connected: yes" in out
+            if rc != 0:
+                continue
+            status = re.search(r"^[ \t]*Connected:[ \t]+(yes|no)[ \t]*\r?$", out, re.M)
+            if not status:
+                continue
+            conn = status[1] == "yes"
             if conn != c["connected"]:
                 self.q.put_nowait(("prop", (dev_path(mac), "Connected", conn)))
 

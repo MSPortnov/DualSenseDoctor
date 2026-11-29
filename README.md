@@ -2,87 +2,76 @@
 
 **English** | [Русский](README.ru.md)
 
-A [Decky Loader](https://decky.xyz/) plugin for the DualSense controller on SteamOS. Two parts in one plugin:
+**Does your DualSense wake your PC, then disconnect a few seconds later?** DualSense Doctor is a Decky Loader plugin that helps restore the Bluetooth connection after sleep and gives Steam time to recognize the controller. Recovery runs automatically. The plugin has been tested with a DualSense and a DualSense Edge over Bluetooth on a desktop PC running SteamOS.
 
-1. **Lab** picks launch options for each game (Proton, `PROTON_*` variables, Steam Input) from a grid of cover art.
-2. **Doctor** fixes the Bluetooth connection after sleep when the controller wakes the PC.
-
-Tested with a DualSense and a DualSense Edge over Bluetooth on a SteamOS desktop PC. Other setups may behave differently, reports are welcome (see [Reporting a problem](#reporting-a-problem)).
-
-## Screenshots
-
-| Quick Access menu | Bluetooth settings | Game setup |
-| --- | --- | --- |
-| ![The plugin in the Quick Access menu](assets/screenshots/panel.jpeg) | ![Bluetooth settings](assets/screenshots/bluetooth-settings.jpeg) | ![Launch options of a game](assets/screenshots/game-setup.jpeg) |
-
-## Lab: launch options per game
-
-Open the Quick Access menu, press "Set up games" and pick a game from the cover grid (7 per row, alphabetical, like Steam's library). Covers come from Steam's local cache and your own artwork in `userdata/*/config/grid` (this is how non-Steam games get covers), then from Steam's servers; a name tile is shown when there is no cover.
-
-For each game you choose one setup: native support, `PROTON_DISABLE_HIDRAW=1`, DualShock 4 emulation and others, or "Steam Input only". The plugin writes the launch options and the Proton version, switches Steam Input on or off for you and starts the game.
-
-Steam Input is enabled only by the "Steam Input only" setup and is off for the others. The plugin always writes an explicit value (2 = on, 0 = off) instead of "default", which depends on global Steam settings. If Steam does not accept the value, the game is not launched. If the launch options were edited by hand and match no setup, Steam Input is left alone.
-
-## Doctor: Bluetooth after sleep
-
-The problem: when the PC wakes up the kernel drops the controller's first packet. The PC then closes the "empty" connection at about 4 seconds, and if the link is kept the controller itself drops it at about 28 seconds. Steam may also open the controller the wrong way (default lightbar color, buttons A and B swapped).
-
-What the plugin does (all of it works without configuration):
-
-- **Early connect:** if the HID channel has not appeared 0.3 seconds after the connection, the plugin opens it itself.
-- **Answer to the controller:** sends an L2CAP "pending" response to the lost request 4 times, 15 seconds apart, which stops the 28-second drop.
-- **Steam pickup:** the HID device is created right away (the link needs it), but its driver is detached for 2 seconds after the connection (the time is raised automatically if needed, see below), so Steam sees the controller for the first time when it is no longer busy waking up and opens it the right way (one "connected" notification). If Steam still opens it wrongly (the Steam log says "Invalid or missing unit serial number"), the plugin rebinds the driver, up to twice. If this happens twice in a row, the plugin raises the return time by 0.5 s (up to 6 s) on its own and shows a notification; only then a slider for the time appears in the settings, with the default 2 s there is nothing to adjust. The driver is always put back, also when the plugin is unloaded, and the result is checked (retries, then a Bluetooth reconnect request if the link is gone).
-- Together with early connect the plugin keeps the Bluetooth adapter from autosuspending (SteamOS turned it on, and with it the controller can wake up half-dead: buttons dead until PS is pressed, wrong lightbar). The original value is put back when early connect is turned off or the plugin is unloaded. There is also an optional HCI trace (btmon) for diagnostics.
-
-How the L2CAP answer finds its parameters: the lost request (its `ident` and source channel id) is read from an HCI trace. btmon is started automatically shortly before the PC goes to sleep (when logind announces it) and stopped about 90 seconds after wake, so there is no constant load. If the trace does not contain the request, the plugin falls back to the values the first request of a fresh connection normally has (`ident=1`, `scid=64`); such a response is marked "guessed" in `events.log` and is not counted as a fix. In every trace recorded during testing the lost request was `ident=1`, PSM 1, source channel 64, so these fallback values match what the controller really sends. This part sends a raw ACL packet through an HCI socket as root, so it is fragile by nature: it was tested with a DualSense and a DualSense Edge, but on one machine only, and other controllers or Bluetooth stacks may need different values.
-
-Known limitation: because of the pickup step the controller becomes usable about 3 seconds after wake, so buttons pressed earlier are ignored.
+**Seeing Xbox button prompts while playing with a DualSense?** Some games default to Xbox prompts even though they also support PlayStation icons. The plugin lets you try different launch settings for each game to find one that shows the PlayStation prompts.
 
 ## Installation
 
-**From a release (needs Decky developer mode):** download `DualSenseDoctor.zip` from the [Releases](https://github.com/MSPortnov/DualSenseDoctor/releases) page, then in Decky enable developer mode and choose "Install plugin from ZIP".
+1. Download `DualSenseDoctor.zip` from the [releases page](https://github.com/MSPortnov/DualSenseDoctor/releases).
+2. In Decky Loader settings, enable developer mode, choose **Install plugin from ZIP**, and select the downloaded file.
+3. Open **DualSense Doctor** in Decky’s Quick Access menu. The default settings enable recovery after sleep.
 
-**From source:** needs Node.js 18+ and [pnpm](https://pnpm.io/) 9.
+## If the controller disconnects after sleep
 
-```bash
-pnpm install --frozen-lockfile
-pnpm run build        # creates dist/
-```
+Sometimes the controller wakes the PC and Steam shows a connection notification, but a few seconds later the connection drops. In other cases the controller stays connected, but the light bar returns to its default color or the buttons perform the wrong actions.
 
-Autotests (standard library only, no packages needed): `python3 -m unittest discover -s tests`.
+On wake, the plugin helps establish the connection and gives Steam time to open the controller. If Steam misses the controller or opens it incorrectly, the plugin can reconnect its driver. **Bluetooth: reconnect after sleep** shows whether the system detected the controller, whether Steam recognized it, and what the plugin did. The result stays in the menu until the next connection.
 
-Helper scripts build and install the plugin on a SteamOS machine:
+Allow a few seconds for the controller to connect after wake.
 
-- from a Mac or Linux computer over SSH: `bash deploy.sh ADDRESS` (the address is remembered in `~/.dsd_host`);
-- on the SteamOS machine itself: `bash update.sh`.
+## Choosing a setup for PlayStation button prompts
 
-Both scripts install Node.js (into `~/.local/node`) and pnpm (into `~/.local/pnpm`) if they are missing.
+Open **Set up games** and select your game. If it supports DualSense, start with **Native support**. Select **Launch game** and check the button prompts in a menu or tutorial. For a game designed for a PS4 controller, try DualShock 4 emulation. Each setup takes effect immediately in Steam for that game.
 
-## Why the plugin runs as root
+| When to use it | Setup |
+| --- | --- |
+| The game has built-in DualSense support | **Native support**. The game handles the controller directly with Steam Input off. |
+| A Proton game doesn’t detect the DualSense in native mode | **`PROTON_DISABLE_HIDRAW=1`**. The game receives input through SDL. |
+| The game supports a PS4 controller | **DualShock 4 emulation**. The game sees your DualSense as a DualShock 4. Requires GE-Proton 11-4 or newer to be installed. |
+| You want to use your Steam controller layout for this game | **Steam Input only**. Steam handles the button mapping. |
 
-`plugin.json` declares the `root` flag. Doctor needs it for things a normal user cannot do:
+The plugin sets the game’s launch options and turns Steam Input on or off for that game. For DualShock 4 emulation, it also selects a compatible installed version of GE-Proton.
 
-- writing to `/sys` to detach and re-attach the HID driver (`unbind` / `bind`) and to turn off USB autosuspend of the Bluetooth adapter;
-- opening a raw HCI socket to send the L2CAP response;
-- running `btmon`: automatically around sleep (for the L2CAP answer) and, if you switch it on, for the HCI trace.
-
-Lab alone would not need it. Nothing is downloaded or sent anywhere, and all changes are listed above.
+| Plugin menu | Bluetooth settings | Game setup |
+| --- | --- | --- |
+| ![Plugin sections in Decky’s Quick Access menu](assets/screenshots/panel.jpeg) | ![Bluetooth recovery options](assets/screenshots/bluetooth-settings.jpeg) | ![Choosing a controller setup for a game](assets/screenshots/game-setup.jpeg) |
 
 ## Reporting a problem
 
-In the plugin open "Bluetooth settings" and press "Collect Bluetooth report". The report is saved in the home folder of the SteamOS user (`dualsense-doctor-DATE-summary.txt` and a full `.tar.gz` archive). From another computer one command asks the plugin for a fresh report and downloads it (it waits up to 40 seconds; if the plugin does not answer, press the button and run it again):
+If the issue keeps happening, enable **Bluetooth settings → Action journal** before the next sleep. After the problem occurs, choose **Collect Bluetooth report**. The plugin saves a short report named `dualsense-doctor-DATE-summary.txt` and a full `.tar.gz` archive in your SteamOS home folder. Include your controller model, the wake time, and what happened when the controller connected. [Report an issue on GitHub](https://github.com/MSPortnov/DualSenseDoctor/issues)
+
+The journal is off by default. Turning it off after testing deletes saved connection history. Each new report replaces the previous one. Bluetooth addresses are partially masked, but the report contains system logs. Review it before sharing it publicly.
+
+<details>
+<summary>How recovery works and why the plugin needs root</summary>
+
+The plugin can request an early connection if the system hasn’t created an input device yet. This setting also disables autosuspend for the Bluetooth adapter. Turning it off or unloading the plugin restores the previous value. If a request from the controller is lost during wake, the plugin can reply over Bluetooth to help keep the connection alive.
+
+To give Steam time to wake up, the plugin briefly detaches the controller driver. By default it reattaches the driver two seconds after the connection starts. It can increase that delay automatically after repeated problems. Managing the driver, changing adapter power settings, and running low-level Bluetooth diagnostics require root privileges.
+
+</details>
+
+<details>
+<summary>Building from source and collecting diagnostics over SSH</summary>
+
+Building requires Node.js 18+ and pnpm 9.
 
 ```bash
-bash deploy.sh ADDRESS fetch   # makes a fresh report; report and archive go to ~/Downloads
-bash deploy.sh ADDRESS logs    # Decky and plugin logs go to ~/Downloads/dsd-diag.txt
+pnpm install --frozen-lockfile
+pnpm run build
+python3 -m unittest discover -s tests
 ```
 
-Each new report replaces the old ones (and `deploy.sh` removes old reports on the PC when it installs). The last three bytes of every Bluetooth address are replaced with `XX`, but the report still contains system logs, so look through it before posting it publicly. The plugin's own logs are in `~/homebrew/logs/DualSense Doctor/`.
+To install on the SteamOS PC itself, run `bash update.sh`. To install from a Mac or Linux computer, run `bash deploy.sh ADDRESS` with the address of your SteamOS PC. The scripts install Node.js and pnpm in your home folder if needed.
 
-## Settings
+```bash
+bash deploy.sh ADDRESS fetch  # fresh report and archive in ~/Downloads
+bash deploy.sh ADDRESS logs   # Decky and plugin logs in ~/Downloads/dsd-diag.txt
+```
 
-Doctor works out of the box. The Bluetooth settings section has switches for each fix (early connect, which also keeps the adapter awake; answer to the controller; Steam pickup with the driver return time; HCI trace) and the optional Action journal. The journal is off by default; while off, session statistics and detailed Bluetooth events stay in memory and are not saved. The latest result remains visible until the plugin restarts. Turning the journal off deletes saved history. A plugin version change clears saved statistics and Bluetooth traces while preserving settings and adapter state. The language (Auto follows Steam, English or Русский) is chosen at the bottom of the panel. It is used for the interface, for the plugin's own log messages (`events.log`, session notes) and for the Bluetooth report, so a report is written in the language you picked. The helper scripts print their messages in the system language.
+</details>
 
 ## License
 
-Copyright (C) 2026 MSPortnov. This program is free software, licensed under the [GNU General Public License v3.0](LICENSE).
+Copyright (C) 2026 MSPortnov. [GNU General Public License v3.0](LICENSE).

@@ -112,7 +112,7 @@ class Plugin:
 
     # ------------------------------------------------------------------ Lab
     async def load_data(self) -> dict:
-        """Return persisted per-game journal (or {} if none / unreadable)."""
+        """Read saved game choices, propagating read errors to the caller."""
         return lab.load_data()
 
     async def save_data(self, data: dict) -> bool:

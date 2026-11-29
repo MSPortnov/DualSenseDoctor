@@ -92,17 +92,14 @@ def library_paths() -> list:
 
 
 def load_data() -> dict:
-    """Return persisted per-game journal (or {} if none / unreadable)."""
+    """Read saved game choices. A missing file is normal on first use."""
     try:
         return json.loads(LAB_FILE.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except Exception as e:  # corrupt file: keep a copy, start clean
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
         log.error(f"load_data failed: {e}")
-        try:
-            LAB_FILE.replace(LAB_FILE.with_suffix(".bak"))
-        except OSError:
-            pass
+        LAB_FILE.replace(LAB_FILE.with_suffix(".bak"))
         return {}
 
 def save_data(data: dict) -> bool:

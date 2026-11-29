@@ -22,13 +22,20 @@ const fresh = (): Data => ({ version: 3, lastAppid: null, lastName: "", games: {
 
 let data: Data = fresh();
 let loaded = false;
+let loading: Promise<void> | undefined;
 const listeners = new Set<() => void>();
 
 export async function init(): Promise<void> {
   if (loaded) return;
+  if (!loading) loading = readSavedGames().finally(() => { loading = undefined; });
+  return loading;
+}
+
+async function readSavedGames(): Promise<void> {
   try {
     const raw = await loadData();
-    if (raw && raw.version === 3 && raw.games) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid game data");
+    if (raw.version === 3 && raw.games) {
       // keep only the fields the plugin uses (drops the old per-launch journal from the file on the next save)
       const games: Record<string, GameRecord> = {};
       for (const [k, g] of Object.entries<any>(raw.games)) {
@@ -36,10 +43,11 @@ export async function init(): Promise<void> {
       }
       data = { ...fresh(), lastAppid: raw.lastAppid ?? null, lastName: raw.lastName ?? "", games };
     }
+    loaded = true;
   } catch (e) {
     console.error("[DSD] load failed", e);
+    return;
   }
-  loaded = true;
   listeners.forEach((fn) => fn());
 }
 
@@ -61,6 +69,8 @@ export function ensureRecord(d: Data, appid: number, name: string): GameRecord {
 }
 
 export async function update(mutator: (d: Data) => void): Promise<boolean> {
+  if (!loaded) await init();
+  if (!loaded) return false;
   mutator(data);
   listeners.forEach((fn) => fn());
   try {

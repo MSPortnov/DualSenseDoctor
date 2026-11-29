@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.13
+- Retry failed reads of saved game choices before writing changes.
+- Recognize a controller log created during the Steam pickup check.
+- In fallback Bluetooth polling, keep the previous connection state when the command fails or omits the connection status.
+
 ## 0.10.12
 - Keep the last connection result in Quick Access and update it on session events. Opening the menu again uses the cached result.
 

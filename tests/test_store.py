@@ -2,9 +2,25 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import helpers  # noqa: F401
-from dsd import config, store
+from dsd import config, lab, store
+
+
+class SavedGames(unittest.TestCase):
+    def test_transient_read_failure_preserves_choices(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "games.json"
+            with mock.patch.object(lab, "LAB_FILE", path):
+                self.assertEqual(lab.load_data(), {})
+                path.write_text('{"version": 3, "games": {}}')
+                with mock.patch.object(Path, "read_text", side_effect=PermissionError):
+                    with self.assertRaises(PermissionError):
+                        lab.load_data()
+                self.assertFalse(path.with_suffix(".bak").exists())
+                self.assertEqual(lab.load_data(), {"version": 3, "games": {}})
 
 
 class Validate(unittest.TestCase):

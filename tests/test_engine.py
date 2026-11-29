@@ -71,6 +71,25 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
 
 class ControllerProbe(Base):
+    async def test_fallback_poll_requires_explicit_connection_state(self):
+        for connected, rc, output, expected in [
+            (True, 124, "", None),
+            (True, 1, "Connected: no", None),
+            (True, 0, "ServicesResolved: yes", None),
+            (True, 0, "  Connected: yes", None),
+            (True, 0, "  Connected: no", False),
+            (False, 0, "Device info\r\n  Connected: yes\r\n", True),
+        ]:
+            with self.subTest(output=output, rc=rc):
+                self.e.q = asyncio.Queue()
+                self.e.ctrl[MAC] = {"is_ds": True, "connected": connected}
+                with mock.patch.object(eng_mod, "run", return_value=(rc, output)):
+                    await self.e._poll_conn()
+                if expected is None:
+                    self.assertTrue(self.e.q.empty())
+                else:
+                    self.assertEqual(self.e.q.get_nowait()[1][2], expected)
+
     async def test_recognition(self):
         cases = [
             ("Gamepad", "usb:v054Cp0CE6d0100", True),

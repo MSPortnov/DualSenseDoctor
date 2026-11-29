@@ -87,6 +87,8 @@ def steam_log_marks():
             path = os.path.realpath(os.path.join(d, name))
             try:
                 marks[path] = os.path.getsize(path)
+            except FileNotFoundError:
+                marks[path] = 0  # Steam may create the log during this connection.
             except OSError:
                 pass
     return marks
@@ -114,6 +116,7 @@ def steam_device_state(marks, hid, mac):
             with open(fpath, "rb") as f:
                 f.seek(0, 2)
                 end = f.tell()
+                size = marks.get(os.path.realpath(fpath), size)  # Steam log directories can be aliases.
                 f.seek(size if end >= size else 0)  # the log may have been reset
                 data = f.read().decode(errors="replace")
         except OSError:

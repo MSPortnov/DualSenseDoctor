@@ -37,6 +37,22 @@ class SteamPickup(unittest.TestCase):
         self.log.write_bytes(entries.encode())
         return hid.steam_device_state({str(self.log): offset}, DEV, MAC)
 
+    def test_log_created_after_connection(self):
+        self.addCleanup(setattr, hid, "USER_HOME", hid.USER_HOME)
+        hid.USER_HOME = str(self.root)
+        logs = self.root / ".local/share/Steam/logs"
+        logs.mkdir(parents=True)
+        (logs / "controller_ui.txt").write_text(self.entry(serial=MAC))
+        marks = hid.steam_log_marks()
+        self.assertEqual(hid.steam_device_state(marks, DEV, MAC), (False, None))
+        log = logs / "controller.txt"
+        log.write_text(self.entry(model="045e 028e"))
+        self.assertEqual(hid.steam_device_state(marks, DEV, MAC), (False, None))
+        with log.open("a") as f:
+            f.write(self.entry(serial=MAC))
+        self.assertEqual(hid.steam_device_state(marks, DEV, MAC), (True, "hidapi"))
+        self.assertEqual(hid.steam_device_state(hid.steam_log_marks(), DEV, MAC), (False, None))
+
     def test_other_controller_does_not_confirm_pickup(self):
         self.assertEqual(self.state(self.entry(model="045e 028e")), (False, None))
 
